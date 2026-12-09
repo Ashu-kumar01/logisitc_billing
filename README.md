@@ -241,9 +241,18 @@ Created 5 domain migration files (plus Laravel's base tables) covering 30+ norma
 - **Dispatch, Delivery & Finance:** Partial dispatch builder, Dispatch Challan PDF, Delivery & POD/Signature upload, Transporter Billing & settlement, Operational Expenses allocation, Vendor & Transporter Double-Entry Ledgers, Profit & Loss analytics (Booking, Route, Product, Transporter, Monthly).
 - **Reports (`ReportController`):** All 13 filterable ERP reports with DomPDF PDF export and OpenSpout `.xlsx` Excel export.
 
-### 5. Automated Testing & Seeders (`database/seeders/`, `tests/`)
-- Seeded 7 role-based demo accounts, 10 Vendors, 10 Products, 10 Cities (Raipur, Durg, Bhilai, Bilaspur, Korba, etc.), 5 Transporters, 10 Vehicles, route rates, 20 Bookings (including multi-destination/multi-product), 19 Dispatches, 14 Deliveries, 14 Vendor Payments, 12 Transporter Payments, 10 Operational Expenses, and 66 Ledger Entries.
-- Verified with PHPUnit (`php artisan test`): **16 passed (168 assertions)** across Unit and Feature suites (including date-range single-vendor complete PDF statement export).
+### 5. SaaS Multi-Tenancy, Subscription, Payment Gateway, UI/UX & SEO (`app/Support/`, `app/Services/`, `resources/views/public/`, `resources/views/super_admin/`, `resources/views/subscription/`)
+- **Multi-Tenant Company Isolation:** Added `TenantContext` + `BelongsToCompany` global Eloquent scope & auto-stamping across 20+ domain models (`Vendor`, `Product`, `Transporter`, `Vehicle`, `Booking`, `BookingPayment`, `Receipt`, `Invoice`, `Dispatch`, `Delivery`, `TransporterExpense`, `TransporterPayment`, `Expense`, `LedgerEntry`, `AuditLog`, etc.), tenant-scoped `Setting` and `SequenceService::next()`, plus isolated per-company JSON database backups (`CompanyBackupService`).
+- **Subscription Lifecycle & Graceful Expiry:** Added 6 seeded subscription tiers (1 Month, 2 Months, 3 Months, 6 Months, 1 Year, 2 Years), `SubscriptionOffer` coupons/banners (`LAUNCH20`), automated 7/3/1-day & expired `SaasNotification` generation (`syncExpiryNotifications`), non-blocking expiry mode (daily booking creation, report viewing & printing continue working; Excel `.xlsx`, Report PDF exports & cloud backups lock with `subscription.premium` upgrade modal & backend `User::hasPermission` enforcement).
+- **Razorpay Checkout, HMAC Verification & Webhook:** Order creation, HMAC-SHA256 verification (`verifyRazorpaySignature`), webhook endpoint (`/webhooks/razorpay`), atomic subscription activation/extension, PDF subscription invoice download, and automatic permission restoration upon payment.
+- **Super Admin Platform (`super-admin.*`):** Dedicated SaaS command dashboard, company registration (`CMP-xxxx`, auto-generated admin login & password, isolated workspace initialization via `CompanyRegistrationService`), company suspend/activate/upgrade, plan & offer management, isolated company backups, and SaaS subscription revenue analytics.
+- **Company Staff Management & Login:** Username/Login ID + Email dual-field authentication (`LoginController`), per-staff `staff_code`, `department`, `designation`, and granular module-wise custom permission overrides (`user_permission`).
+- **5-Step Booking Wizard & Soft UI SaaS Dashboard:** Multi-step progress wizard in `bookings/create` (1. Vendor & Pickup -> 2. Destinations & Products -> 3. Schedule & Notes -> 4. Payment & Charges -> 5. Review & Confirm) with Save Draft (`is_draft`), localStorage auto-save/resume, inline validation, and redesigned Soft UI KPI/Chart/Countdown dashboard (`dashboard.blade.php`).
+- **Public SEO Website:** SEO landing pages (`/plans`, `/pricing`, `/features`, `/signup`), Open Graph / Twitter cards, JSON-LD `SoftwareApplication` schema, dynamic `/sitemap.xml`, `/robots.txt`, and `noindex, nofollow` on private/admin/login views.
+
+### 6. Automated Testing & Seeders (`database/seeders/`, `tests/`)
+- Seeded 6 Subscription Plans, `LAUNCH20` offer, Primary Tenant (`CMP-0001`), Platform Super Admin + 6 tenant role accounts (`users=7`), 10 Vendors, 10 Products, 10 Cities (Raipur, Durg, Bhilai, Bilaspur, Korba, etc.), 5 Transporters, 10 Vehicles, route rates, 20 Bookings (including multi-destination/multi-product), Dispatches, Deliveries, Payments, Operational Expenses, and Ledger Entries.
+- Verified with PHPUnit (`php artisan test`): **25 passed (385 assertions)** across Unit and Feature suites (including date-range single-vendor complete PDF statement export, multi-tenant isolation, zero-record empty tenant smoke checks, 7/3/1-day expiry notifications, graceful expired restrictions, Razorpay HMAC/webhook activation & auto-restoration, staff custom RBAC, Super Admin platform tools, CRUD mutations, and SEO routes).
 
 ---
 
@@ -272,6 +281,8 @@ php artisan storage:link
 php artisan serve
 ```
 
-- **Dev Admin Login:** `admin@logisticserp.local` / `Admin@12345` (see [INSTALLATION.md](INSTALLATION.md) for all 7 role demo accounts).
+- **Super Admin Login:** `superadmin@logisticserp.local` (or `superadmin`) / `Admin@12345`
+- **Primary Tenant Admin Login (`CMP-0001`):** `admin@logisticserp.local` (or `admin`) / `Admin@12345` (see [INSTALLATION.md](INSTALLATION.md) for all role demo accounts).
+- **Public Pricing & Signup URLs:** `/plans`, `/features`, `/signup`, `/sitemap.xml`, `/robots.txt`
 - **Run Tests:** `php artisan test`
 

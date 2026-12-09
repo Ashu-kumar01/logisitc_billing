@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\City;
+use App\Models\Company;
 use App\Models\ExpenseCategory;
 use App\Models\Location;
 use App\Models\Product;
@@ -14,12 +15,18 @@ use App\Models\Unit;
 use App\Models\Vehicle;
 use App\Models\Vendor;
 use App\Models\VendorRate;
+use App\Support\TenantContext;
 use Illuminate\Database\Seeder;
 
 class MasterDataSeeder extends Seeder
 {
     public function run(): void
     {
+        $company = Company::where('company_code', 'CMP-0001')->first();
+        if ($company) {
+            TenantContext::setCompanyId($company->id);
+        }
+
         // States
         $cg = State::firstOrCreate(['name' => 'Chhattisgarh'], ['code' => 'CG', 'is_active' => true]);
         $mh = State::firstOrCreate(['name' => 'Maharashtra'], ['code' => 'MH', 'is_active' => true]);
@@ -271,5 +278,7 @@ class MasterDataSeeder extends Seeder
         foreach ($expCategories as $ec) {
             ExpenseCategory::firstOrCreate(['name' => $ec], ['is_active' => true]);
         }
+
+        TenantContext::reset();
     }
 }

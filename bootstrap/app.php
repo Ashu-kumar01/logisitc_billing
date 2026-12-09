@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\RequireActiveSubscriptionFeature;
 use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\ResolveTenantCompany;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,9 +15,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/razorpay',
+        ]);
         $middleware->alias([
             'active.user' => EnsureUserIsActive::class,
             'permission' => RequirePermission::class,
+            'tenant' => ResolveTenantCompany::class,
+            'subscription.premium' => RequireActiveSubscriptionFeature::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

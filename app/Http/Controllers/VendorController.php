@@ -9,6 +9,7 @@ use App\Models\Vendor;
 use App\Services\AuditService;
 use App\Services\SequenceService;
 use App\Services\VendorStatementService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -58,7 +59,7 @@ class VendorController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'vendor_code' => ['nullable', 'string', 'max:30', 'unique:vendors,vendor_code'],
+            'vendor_code' => ['nullable', 'string', 'max:30', Rule::unique('vendors', 'vendor_code')->where('company_id', TenantContext::id())],
             'vendor_name' => ['required', 'string', 'max:150'],
             'contact_person' => ['nullable', 'string', 'max:120'],
             'mobile' => ['required', 'string', 'max:25'],
@@ -107,7 +108,7 @@ class VendorController extends Controller
     public function update(Request $request, Vendor $vendor): RedirectResponse
     {
         $validated = $request->validate([
-            'vendor_code' => ['required', 'string', 'max:30', Rule::unique('vendors', 'vendor_code')->ignore($vendor->id)],
+            'vendor_code' => ['required', 'string', 'max:30', Rule::unique('vendors', 'vendor_code')->where('company_id', TenantContext::id())->ignore($vendor->id)],
             'vendor_name' => ['required', 'string', 'max:150'],
             'contact_person' => ['nullable', 'string', 'max:120'],
             'mobile' => ['required', 'string', 'max:25'],

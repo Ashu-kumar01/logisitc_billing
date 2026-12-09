@@ -29,29 +29,29 @@
 @endsection
 
 @section('content')
-<div class="row g-3 mb-3">
-    <div class="col-md-3">
+<div class="row g-2 g-md-3 mb-3">
+    <div class="col-6 col-md-3">
         <div class="kpi-card">
             <div class="small text-muted">Total Vendor Bill</div>
             <div class="fs-5 fw-bold tabular-nums">₹{{ number_format((float) $booking->total_vendor_amount, 2) }}</div>
             <div class="small text-muted">Paid: ₹{{ number_format((float) $booking->paid_amount, 2) }} | Bal: <span class="text-danger fw-semibold">₹{{ number_format((float) $booking->balance_amount, 2) }}</span></div>
         </div>
     </div>
-    <div class="col-md-3">
+    <div class="col-6 col-md-3">
         <div class="kpi-card">
             <div class="small text-muted">Transporter Cost</div>
             <div class="fs-5 fw-bold tabular-nums text-danger">₹{{ number_format((float) $booking->effective_transporter_cost, 2) }}</div>
             <div class="small text-muted">Est: ₹{{ number_format((float) $booking->estimated_transporter_cost, 2) }}</div>
         </div>
     </div>
-    <div class="col-md-3">
+    <div class="col-6 col-md-3">
         <div class="kpi-card">
             <div class="small text-muted">Gross &amp; Net Profit</div>
             <div class="fs-5 fw-bold tabular-nums text-success">₹{{ number_format((float) $booking->gross_profit, 2) }}</div>
             <div class="small text-muted">Net (after ₹{{ number_format((float) $booking->allocated_expenses, 2) }} exp): <strong>₹{{ number_format((float) $booking->net_profit, 2) }}</strong></div>
         </div>
     </div>
-    <div class="col-md-3">
+    <div class="col-6 col-md-3">
         <div class="kpi-card">
             <div class="small text-muted">Booking Status</div>
             <div class="mt-1"><x-erp.status-badge :status="$booking->status" /></div>
@@ -59,6 +59,16 @@
         </div>
     </div>
 </div>
+
+@if($booking->is_draft)
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><strong>Draft Booking:</strong> This booking is saved as a draft and has not yet been posted to the Vendor Ledger.</div>
+        <form method="POST" action="{{ route('bookings.confirm-draft', $booking) }}">
+            @csrf
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2-circle me-1"></i> Confirm &amp; Finalize Booking</button>
+        </form>
+    </div>
+@endif
 
 @if($booking->status === 'cancelled')
     <div class="alert alert-danger">

@@ -27,6 +27,14 @@ class TransporterPaymentService
         }
 
         return DB::transaction(function () use ($data, $user) {
+            $transporter = \App\Models\Transporter::findOrFail($data['transporter_id']);
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $transporter->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
+
+            try {
             $amount = bcadd((string) $data['amount'], '0', 2);
             if (bccomp($amount, '0.00', 2) <= 0) {
                 throw ValidationException::withMessages([
@@ -66,6 +74,7 @@ class TransporterPaymentService
             $voucherNumber = SequenceService::next('transporter_payments', 'voucher_number', 'TPV-', 4);
 
             $payment = TransporterPayment::create([
+                'company_id' => $companyId,
                 'voucher_number' => $voucherNumber,
                 'transporter_id' => $data['transporter_id'],
                 'transporter_expense_id' => $expense?->id,
@@ -110,6 +119,9 @@ class TransporterPaymentService
             );
 
             return $payment->fresh(['transporter', 'transporterExpense.dispatch']);
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
         });
     }
 }

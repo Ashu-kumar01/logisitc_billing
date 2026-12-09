@@ -1,12 +1,12 @@
 @extends('layouts.app')
-@section('title', 'Users')
-@section('page_title', 'User Management')
+@section('title', 'Staff & Users')
+@section('page_title', 'Staff & User Management')
 @section('breadcrumbs')
-    <li class="breadcrumb-item active">Users</li>
+    <li class="breadcrumb-item active">Staff &amp; Users</li>
 @endsection
 @section('page_actions')
     @can('users.manage')
-        <a href="{{ route('users.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-person-plus me-1"></i> Add User</a>
+        <a href="{{ route('users.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-person-plus me-1"></i> Add Staff / User</a>
     @endcan
 @endsection
 
@@ -15,7 +15,7 @@
     <form method="GET" class="p-3 row g-2 align-items-end">
         <div class="col-md-4">
             <label class="form-label small fw-semibold mb-1">Search</label>
-            <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Name, email, or phone...">
+            <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Name, login ID, staff code, email...">
         </div>
         <div class="col-md-3">
             <label class="form-label small fw-semibold mb-1">Role</label>
@@ -46,10 +46,10 @@
         <x-erp.table>
             <x-slot:head>
                 <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Phone</th>
-                    <th>Role</th>
+                    <th>Staff / Name</th>
+                    <th>Login ID / Email</th>
+                    <th>Department / Role</th>
+                    <th>Permissions</th>
                     <th>Status</th>
                     <th>Last Login</th>
                     <th class="text-end">Actions</th>
@@ -57,10 +57,27 @@
             </x-slot:head>
             @foreach($users as $u)
                 <tr>
-                    <td class="fw-semibold"><a href="{{ route('users.show', $u) }}" class="text-decoration-none">{{ $u->name }}</a></td>
-                    <td>{{ $u->email }}</td>
-                    <td>{{ $u->phone ?? '—' }}</td>
-                    <td><span class="badge bg-info-subtle text-info-emphasis">{{ $u->role?->name ?? 'Unassigned' }}</span></td>
+                    <td>
+                        <a href="{{ route('users.show', $u) }}" class="fw-semibold text-decoration-none">{{ $u->name }}</a>
+                        @if($u->staff_code)<div class="small text-muted"><code>{{ $u->staff_code }}</code></div>@endif
+                    </td>
+                    <td class="small">
+                        <div>{{ $u->email }}</div>
+                        @if($u->username)<div class="text-muted">Login ID: <code>{{ $u->username }}</code></div>@endif
+                    </td>
+                    <td class="small">
+                        <span class="badge bg-info-subtle text-info-emphasis">{{ $u->role?->name ?? 'Unassigned' }}</span>
+                        @if($u->department || $u->designation)
+                            <div class="text-muted mt-1">{{ $u->department }} {{ $u->designation ? '· '.$u->designation : '' }}</div>
+                        @endif
+                    </td>
+                    <td class="small">
+                        @if($u->use_custom_permissions)
+                            <span class="badge bg-primary-subtle text-primary">Custom Module Perms</span>
+                        @else
+                            <span class="text-muted">Role Default</span>
+                        @endif
+                    </td>
                     <td><x-erp.status-badge :status="$u->is_active ? 'active' : 'inactive'" /></td>
                     <td class="small text-muted">{{ $u->last_login_at?->format('d M Y, H:i') ?? 'Never' }}</td>
                     <td class="text-end text-nowrap">
@@ -83,7 +100,7 @@
         </x-erp.table>
         <x-erp.pagination :paginator="$users" />
     @else
-        <x-erp.empty-state title="No users found" />
+        <x-erp.empty-state title="No staff or users found" />
     @endif
 </div>
 @endsection

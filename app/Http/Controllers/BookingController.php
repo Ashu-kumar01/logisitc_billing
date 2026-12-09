@@ -95,6 +95,7 @@ class BookingController extends Controller
             'expected_dispatch_date' => ['nullable', 'date', 'after_or_equal:booking_date'],
             'expected_delivery_date' => ['nullable', 'date', 'after_or_equal:booking_date'],
             'notes' => ['nullable', 'string', 'max:1500'],
+            'is_draft' => ['nullable', 'boolean'],
             'idempotency_key' => ['nullable', 'string', 'max:64'],
             'initial_payment_amount' => ['nullable', 'numeric', 'min:0'],
             'initial_payment_mode' => ['nullable', 'in:cash,upi,bank_transfer,cheque,other'],
@@ -132,8 +133,18 @@ class BookingController extends Controller
 
         $booking = $this->bookingService->createBooking($validated, Auth::user());
 
-        return redirect()->route('bookings.show', $booking)
-            ->with('success', "Booking {$booking->booking_number} created successfully.");
+        $msg = $booking->is_draft
+            ? "Draft booking {$booking->booking_number} saved."
+            : "Booking {$booking->booking_number} created successfully.";
+
+        return redirect()->route('bookings.show', $booking)->with('success', $msg);
+    }
+
+    public function confirmDraft(Booking $booking): RedirectResponse
+    {
+        $this->bookingService->confirmDraft($booking, Auth::user());
+
+        return redirect()->route('bookings.show', $booking)->with('success', "Booking {$booking->booking_number} confirmed and posted to ledger.");
     }
 
     public function show(Booking $booking): View

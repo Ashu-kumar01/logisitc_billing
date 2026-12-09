@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,9 +12,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Booking extends Model
 {
-    use HasFactory, SoftDeletes;
+    use BelongsToCompany, HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'company_id',
         'booking_number',
         'booking_date',
         'vendor_id',
@@ -25,6 +27,7 @@ class Booking extends Model
         'expected_dispatch_date',
         'expected_delivery_date',
         'status',
+        'is_draft',
         'total_quantity',
         'subtotal_vendor_charges',
         'extra_charges',
@@ -51,6 +54,7 @@ class Booking extends Model
             'expected_dispatch_date' => 'date',
             'expected_delivery_date' => 'date',
             'cancelled_at' => 'datetime',
+            'is_draft' => 'boolean',
             'total_quantity' => 'decimal:3',
             'subtotal_vendor_charges' => 'decimal:2',
             'extra_charges' => 'decimal:2',

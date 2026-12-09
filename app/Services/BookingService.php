@@ -42,11 +42,21 @@ class BookingService
 
         return DB::transaction(function () use ($data, $user) {
             $vendor = Vendor::findOrFail($data['vendor_id']);
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $vendor->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
+
+            try {
             $bookingNumber = SequenceService::next('bookings', 'booking_number', 'BK-', 4);
             $bookingDate = $data['booking_date'];
             $pickupCityId = (int) $data['pickup_city_id'];
 
+            $isDraft = (bool) ($data['is_draft'] ?? false);
+
             $booking = Booking::create([
+                'company_id' => $companyId,
                 'booking_number' => $bookingNumber,
                 'booking_date' => $bookingDate,
                 'vendor_id' => $vendor->id,
@@ -57,7 +67,8 @@ class BookingService
                 'booking_staff_id' => $user?->id ?? $data['booking_staff_id'],
                 'expected_dispatch_date' => $data['expected_dispatch_date'] ?? null,
                 'expected_delivery_date' => $data['expected_delivery_date'] ?? null,
-                'status' => $data['status'] ?? 'received',
+                'status' => $isDraft ? 'booked' : ($data['status'] ?? 'received'),
+                'is_draft' => $isDraft,
                 'notes' => $data['notes'] ?? null,
                 'share_token' => Str::random(40),
                 'idempotency_key' => $data['idempotency_key'] ?? null,
@@ -224,59 +235,122 @@ class BookingService
                 'balance_amount' => $totalVendorAmount,
             ]);
 
-            // Post Vendor Ledger debit for booking charge
-            $this->ledgerService->postVendorEntry(
-                $vendor->id,
-                $bookingDate,
-                'booking',
-                $booking->id,
-                $booking->booking_number,
-                "Booking {$booking->booking_number} transportation charges",
-                $totalVendorAmount,
-                '0.00',
-                $user?->id
-            );
+            if (! $isDraft) {
+                // Post Vendor Ledger debit for booking charge
+                $this->ledgerService->postVendorEntry(
+                    $vendor->id,
+                    $bookingDate,
+                    'booking',
+                    $booking->id,
+                    $booking->booking_number,
+                    "Booking {$booking->booking_number} transportation charges",
+                    $totalVendorAmount,
+                    '0.00',
+                    $user?->id
+                );
 
-            // Create initial Booking Receipt record
-            $receiptNo = SequenceService::next('receipts', 'receipt_number', 'RCP-', 4);
-            Receipt::create([
-                'receipt_number' => $receiptNo,
-                'receipt_type' => 'booking_receipt',
-                'booking_id' => $booking->id,
-                'vendor_id' => $vendor->id,
-                'issued_by' => $user?->id ?? $booking->booking_staff_id,
-                'issued_at' => now(),
-                'share_token' => $booking->share_token,
-                'metadata' => [
-                    'booking_number' => $booking->booking_number,
-                    'total_vendor_amount' => $totalVendorAmount,
-                ],
-            ]);
-
-            // Record initial payment if provided during booking creation
-            if (! empty($data['initial_payment_amount']) && bccomp((string) $data['initial_payment_amount'], '0.00', 2) > 0) {
-                app(PaymentService::class)->recordPayment([
-                    'vendor_id' => $vendor->id,
+                // Create initial Booking Receipt record
+                $receiptNo = SequenceService::next('receipts', 'receipt_number', 'RCP-', 4);
+                Receipt::create([
+                    'receipt_number' => $receiptNo,
+                    'receipt_type' => 'booking_receipt',
                     'booking_id' => $booking->id,
-                    'transaction_type' => 'collection',
-                    'amount' => $data['initial_payment_amount'],
-                    'payment_date' => $bookingDate,
-                    'payment_mode' => $data['initial_payment_mode'] ?? 'cash',
-                    'transaction_reference' => $data['initial_payment_reference'] ?? null,
-                    'notes' => 'Initial payment at booking',
-                ], $user);
+                    'vendor_id' => $vendor->id,
+                    'issued_by' => $user?->id ?? $booking->booking_staff_id,
+                    'issued_at' => now(),
+                    'share_token' => $booking->share_token,
+                    'metadata' => [
+                        'booking_number' => $booking->booking_number,
+                        'total_vendor_amount' => $totalVendorAmount,
+                    ],
+                ]);
+
+                // Record initial payment if provided during booking creation
+                if (! empty($data['initial_payment_amount']) && bccomp((string) $data['initial_payment_amount'], '0.00', 2) > 0) {
+                    app(PaymentService::class)->recordPayment([
+                        'vendor_id' => $vendor->id,
+                        'booking_id' => $booking->id,
+                        'transaction_type' => 'collection',
+                        'amount' => $data['initial_payment_amount'],
+                        'payment_date' => $bookingDate,
+                        'payment_mode' => $data['initial_payment_mode'] ?? 'cash',
+                        'transaction_reference' => $data['initial_payment_reference'] ?? null,
+                        'notes' => 'Initial payment at booking',
+                    ], $user);
+                }
             }
 
             AuditService::log(
-                'booking_created',
+                $isDraft ? 'booking_draft_saved' : 'booking_created',
                 $booking,
                 null,
                 $booking->fresh()->toArray(),
-                "Created booking {$booking->booking_number} for vendor {$vendor->vendor_name}",
+                ($isDraft ? 'Saved draft booking ' : 'Created booking ')."{$booking->booking_number} for vendor {$vendor->vendor_name}",
                 $user?->id
             );
 
             return $booking->fresh(['vendor', 'pickupCity', 'destinations.destinationCity', 'items.product', 'items.unit', 'receipts']);
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
+        });
+    }
+
+    public function confirmDraft(Booking $booking, ?User $actor = null): Booking
+    {
+        $user = $actor ?? Auth::user();
+
+        return DB::transaction(function () use ($booking, $user) {
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $booking->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
+
+            try {
+                $locked = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
+                if (! $locked->is_draft) {
+                    return $locked;
+                }
+
+                $locked->update([
+                    'is_draft' => false,
+                    'status' => 'received',
+                ]);
+
+                $this->ledgerService->postVendorEntry(
+                    $locked->vendor_id,
+                    $locked->booking_date->toDateString(),
+                    'booking',
+                    $locked->id,
+                    $locked->booking_number,
+                    "Booking {$locked->booking_number} transportation charges",
+                    (string) $locked->total_vendor_amount,
+                    '0.00',
+                    $user?->id
+                );
+
+                Receipt::create([
+                    'company_id' => $companyId,
+                    'receipt_number' => SequenceService::next('receipts', 'receipt_number', 'RCP-', 4),
+                    'receipt_type' => 'booking_receipt',
+                    'booking_id' => $locked->id,
+                    'vendor_id' => $locked->vendor_id,
+                    'issued_by' => $user?->id ?? $locked->booking_staff_id,
+                    'issued_at' => now(),
+                    'share_token' => $locked->share_token ?? Str::random(40),
+                    'metadata' => [
+                        'booking_number' => $locked->booking_number,
+                        'total_vendor_amount' => $locked->total_vendor_amount,
+                    ],
+                ]);
+
+                AuditService::log('booking_draft_confirmed', $locked, ['is_draft' => true], ['is_draft' => false], "Confirmed draft booking {$locked->booking_number}", $user?->id);
+
+                return $locked->fresh();
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
         });
     }
 

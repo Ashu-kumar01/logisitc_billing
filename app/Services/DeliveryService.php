@@ -21,7 +21,13 @@ class DeliveryService
 
         return DB::transaction(function () use ($data, $user) {
             $dispatch = Dispatch::where('id', $data['dispatch_id'])->lockForUpdate()->firstOrFail();
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $dispatch->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
 
+            try {
             if ($dispatch->status === 'cancelled') {
                 throw ValidationException::withMessages([
                     'dispatch_id' => 'Cannot record delivery for a cancelled dispatch.',
@@ -31,6 +37,7 @@ class DeliveryService
             $deliveryNumber = SequenceService::next('deliveries', 'delivery_number', 'DLV-', 4);
 
             $delivery = Delivery::create([
+                'company_id' => $companyId,
                 'delivery_number' => $deliveryNumber,
                 'dispatch_id' => $dispatch->id,
                 'delivery_date' => $data['delivery_date'],
@@ -109,6 +116,9 @@ class DeliveryService
             );
 
             return $delivery->fresh(['dispatch.booking', 'items.dispatchItem.bookingItem.product']);
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
         });
     }
 

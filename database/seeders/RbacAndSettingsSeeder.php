@@ -2,10 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\Company;
+use App\Models\CompanySubscription;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -13,14 +17,19 @@ class RbacAndSettingsSeeder extends Seeder
 {
     public function run(): void
     {
+        // Ensure subscription plans exist first
+        $this->call(SubscriptionPlanSeeder::class);
+
         $permissionsData = [
             // Dashboard
             ['slug' => 'dashboard.view', 'name' => 'View Dashboard', 'module' => 'dashboard'],
             // Users & RBAC
-            ['slug' => 'users.view', 'name' => 'View Users', 'module' => 'users'],
-            ['slug' => 'users.manage', 'name' => 'Manage Users & Roles', 'module' => 'users'],
-            // Settings & Audit
+            ['slug' => 'users.view', 'name' => 'View Users & Staff', 'module' => 'users'],
+            ['slug' => 'users.manage', 'name' => 'Manage Users & Permissions', 'module' => 'users'],
+            // Settings & Audit & SaaS
             ['slug' => 'settings.manage', 'name' => 'Manage Company & Tax Settings', 'module' => 'settings'],
+            ['slug' => 'subscription.manage', 'name' => 'Manage Company Subscription & Billing', 'module' => 'subscription'],
+            ['slug' => 'backup.manage', 'name' => 'Export & Manage Tenant Backups', 'module' => 'subscription'],
             ['slug' => 'audit.view', 'name' => 'View Audit Logs', 'module' => 'audit'],
             // Masters
             ['slug' => 'masters.view', 'name' => 'View Master Records', 'module' => 'masters'],
@@ -44,9 +53,10 @@ class RbacAndSettingsSeeder extends Seeder
             ['slug' => 'transporter_finance.manage', 'name' => 'Manage Transporter Expenses & Payments', 'module' => 'finance'],
             ['slug' => 'expenses.manage', 'name' => 'Manage Operational Expenses', 'module' => 'finance'],
             ['slug' => 'ledgers.view', 'name' => 'View Vendor & Transporter Ledgers', 'module' => 'finance'],
-            // Reports & P&L
+            // Reports & Exports
             ['slug' => 'reports.view', 'name' => 'View Reports & Profit/Loss', 'module' => 'reports'],
             ['slug' => 'reports.export', 'name' => 'Export Reports (PDF & Excel)', 'module' => 'reports'],
+            ['slug' => 'data.export', 'name' => 'Export Bulk Data (CSV/Excel)', 'module' => 'reports'],
         ];
 
         $permissions = [];
@@ -57,16 +67,22 @@ class RbacAndSettingsSeeder extends Seeder
             );
         }
 
+        $companyAdminPerms = array_keys($permissions);
         $rolesMatrix = [
             'super_admin' => [
                 'name' => 'Super Admin',
-                'description' => 'Unrestricted system-wide access across all ERP modules and settings.',
-                'permissions' => array_keys($permissions),
+                'description' => 'Platform owner with multi-company SaaS oversight, plans, offers, and global controls.',
+                'permissions' => $companyAdminPerms,
+            ],
+            'company_admin' => [
+                'name' => 'Company Admin',
+                'description' => 'Full company-level operational, staff, subscription, financial, and master data management.',
+                'permissions' => $companyAdminPerms,
             ],
             'admin' => [
                 'name' => 'Admin',
                 'description' => 'Full operational, financial, master data, and user management access.',
-                'permissions' => array_keys($permissions),
+                'permissions' => $companyAdminPerms,
             ],
             'manager' => [
                 'name' => 'Manager',
@@ -76,7 +92,16 @@ class RbacAndSettingsSeeder extends Seeder
                     'bookings.view', 'bookings.create', 'bookings.edit', 'bookings.cancel', 'bookings.override_rate',
                     'dispatches.view', 'dispatches.manage', 'deliveries.view', 'deliveries.manage',
                     'payments.view', 'payments.manage', 'transporter_finance.manage', 'expenses.manage',
-                    'ledgers.view', 'reports.view', 'reports.export', 'audit.view',
+                    'ledgers.view', 'reports.view', 'reports.export', 'data.export', 'audit.view',
+                ],
+            ],
+            'booking_manager' => [
+                'name' => 'Booking Manager',
+                'description' => 'Manages bookings, rate overrides, customer receipts, and booking reports.',
+                'permissions' => [
+                    'dashboard.view', 'masters.view', 'rates.view',
+                    'bookings.view', 'bookings.create', 'bookings.edit', 'bookings.override_rate',
+                    'payments.view', 'reports.view',
                 ],
             ],
             'booking_staff' => [
@@ -96,13 +121,29 @@ class RbacAndSettingsSeeder extends Seeder
                     'dispatches.view', 'dispatches.manage', 'deliveries.view', 'deliveries.manage',
                 ],
             ],
+            'accountant' => [
+                'name' => 'Accountant',
+                'description' => 'Manages vendor collections, transporter payments, ledgers, expenses, and financial exports.',
+                'permissions' => [
+                    'dashboard.view', 'masters.view', 'rates.view', 'bookings.view',
+                    'payments.view', 'payments.manage', 'transporter_finance.manage', 'expenses.manage',
+                    'ledgers.view', 'reports.view', 'reports.export', 'data.export',
+                ],
+            ],
             'accounts_staff' => [
                 'name' => 'Accounts Staff',
                 'description' => 'Handles vendor collections, transporter payments, expenses, ledgers, and financial reports.',
                 'permissions' => [
                     'dashboard.view', 'masters.view', 'rates.view', 'bookings.view',
                     'payments.view', 'payments.manage', 'transporter_finance.manage', 'expenses.manage',
-                    'ledgers.view', 'reports.view', 'reports.export',
+                    'ledgers.view', 'reports.view', 'reports.export', 'data.export',
+                ],
+            ],
+            'staff' => [
+                'name' => 'Staff',
+                'description' => 'Standard operational staff for viewing & daily booking support.',
+                'permissions' => [
+                    'dashboard.view', 'masters.view', 'bookings.view', 'bookings.create',
                 ],
             ],
             'viewer' => [
@@ -130,33 +171,67 @@ class RbacAndSettingsSeeder extends Seeder
             $roleModels[$slug] = $role;
         }
 
-        // Seed documented development accounts (non-production demo accounts)
+        // Create Default Primary Tenant Company (CMP-0001)
+        $annualPlan = SubscriptionPlan::where('slug', '1-year-plan')->first();
+        $defaultCompany = Company::updateOrCreate(
+            ['company_code' => 'CMP-0001'],
+            [
+                'name' => 'Chhattisgarh Freight & Logistics Co.',
+                'slug' => 'chhattisgarh-freight-logistics',
+                'email' => 'operations@cgfreightlogistics.local',
+                'mobile' => '+91-98261-11220',
+                'address' => 'Plot 42, Transport Nagar, Rawabhata, Raipur, Chhattisgarh - 492001',
+                'status' => 'active',
+                'current_plan_id' => $annualPlan?->id,
+                'subscription_status' => 'active',
+                'subscription_starts_at' => now()->subDays(15)->toDateString(),
+                'subscription_ends_at' => now()->addMonths(11)->toDateString(),
+            ]
+        );
+
+        if ($annualPlan && ! CompanySubscription::where('company_id', $defaultCompany->id)->exists()) {
+            CompanySubscription::create([
+                'company_id' => $defaultCompany->id,
+                'subscription_plan_id' => $annualPlan->id,
+                'starts_at' => $defaultCompany->subscription_starts_at,
+                'ends_at' => $defaultCompany->subscription_ends_at,
+                'amount_paid' => $annualPlan->discounted_price,
+                'status' => 'active',
+            ]);
+        }
+
+        // Seed documented development accounts
         $devUsers = [
-            ['name' => 'Super Admin (Dev)', 'email' => 'superadmin@logisticserp.local', 'role' => 'super_admin', 'phone' => '9826100001'],
-            ['name' => 'Admin User (Dev)', 'email' => 'admin@logisticserp.local', 'role' => 'admin', 'phone' => '9826100002'],
-            ['name' => 'Operations Manager', 'email' => 'manager@logisticserp.local', 'role' => 'manager', 'phone' => '9826100003'],
-            ['name' => 'Booking Counter Staff', 'email' => 'booking@logisticserp.local', 'role' => 'booking_staff', 'phone' => '9826100004'],
-            ['name' => 'Dispatch Coordinator', 'email' => 'dispatch@logisticserp.local', 'role' => 'dispatch_staff', 'phone' => '9826100005'],
-            ['name' => 'Accounts Executive', 'email' => 'accounts@logisticserp.local', 'role' => 'accounts_staff', 'phone' => '9826100006'],
-            ['name' => 'Audit Viewer', 'email' => 'viewer@logisticserp.local', 'role' => 'viewer', 'phone' => '9826100007'],
+            ['name' => 'Super Admin (Platform)', 'email' => 'superadmin@logisticserp.local', 'username' => 'superadmin', 'role' => 'super_admin', 'phone' => '9826100001', 'company_id' => null, 'is_company_admin' => false],
+            ['name' => 'Admin User (Dev)', 'email' => 'admin@logisticserp.local', 'username' => 'admin', 'role' => 'admin', 'phone' => '9826100002', 'company_id' => $defaultCompany->id, 'is_company_admin' => true],
+            ['name' => 'Operations Manager', 'email' => 'manager@logisticserp.local', 'username' => 'manager', 'role' => 'manager', 'phone' => '9826100003', 'company_id' => $defaultCompany->id, 'is_company_admin' => false],
+            ['name' => 'Booking Counter Staff', 'email' => 'booking@logisticserp.local', 'username' => 'booking', 'role' => 'booking_staff', 'phone' => '9826100004', 'company_id' => $defaultCompany->id, 'is_company_admin' => false],
+            ['name' => 'Dispatch Coordinator', 'email' => 'dispatch@logisticserp.local', 'username' => 'dispatch', 'role' => 'dispatch_staff', 'phone' => '9826100005', 'company_id' => $defaultCompany->id, 'is_company_admin' => false],
+            ['name' => 'Accounts Executive', 'email' => 'accounts@logisticserp.local', 'username' => 'accounts', 'role' => 'accounts_staff', 'phone' => '9826100006', 'company_id' => $defaultCompany->id, 'is_company_admin' => false],
+            ['name' => 'Audit Viewer', 'email' => 'viewer@logisticserp.local', 'username' => 'viewer', 'role' => 'viewer', 'phone' => '9826100007', 'company_id' => $defaultCompany->id, 'is_company_admin' => false],
         ];
 
         $defaultPassword = env('DEV_ADMIN_PASSWORD', 'Admin@12345');
-        foreach ($devUsers as $u) {
+        foreach ($devUsers as $idx => $u) {
             User::updateOrCreate(
                 ['email' => $u['email']],
                 [
+                    'company_id' => $u['company_id'],
                     'name' => $u['name'],
+                    'username' => $u['username'],
+                    'staff_code' => $u['company_id'] ? 'STF-'.str_pad((string) ($idx), 4, '0', STR_PAD_LEFT) : null,
                     'role_id' => $roleModels[$u['role']]->id,
                     'phone' => $u['phone'],
                     'password' => Hash::make($defaultPassword),
                     'is_active' => true,
+                    'is_company_admin' => $u['is_company_admin'],
                     'email_verified_at' => now(),
                 ]
             );
         }
 
-        // Default ERP settings
+        // Default ERP settings for primary company + platform defaults
+        TenantContext::setCompanyId($defaultCompany->id);
         $settings = [
             ['company_name', 'Chhattisgarh Freight & Logistics Co.', 'company', 'string', 'Company Name'],
             ['company_tagline', 'Reliable Multi-City Product Booking & Freight ERP', 'company', 'string', 'Company Tagline'],
@@ -172,7 +247,8 @@ class RbacAndSettingsSeeder extends Seeder
         ];
 
         foreach ($settings as [$key, $val, $group, $type, $label]) {
-            Setting::setValue($key, $val, $group, $type, $label);
+            Setting::setValue($key, $val, $group, $type, $label, $defaultCompany->id);
         }
+        TenantContext::reset();
     }
 }

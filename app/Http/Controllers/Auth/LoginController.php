@@ -23,11 +23,12 @@ class LoginController extends Controller
     public function login(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $throttleKey = Str::transliterate(Str::lower($credentials['email']).'|'.$request->ip());
+        $loginInput = trim($credentials['email']);
+        $throttleKey = Str::transliterate(Str::lower($loginInput).'|'.$request->ip());
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -36,14 +37,23 @@ class LoginController extends Controller
             ]);
         }
 
-        $user = User::where('email', $credentials['email'])->first();
+        // Allow login by Email OR Username / Login ID
+        $field = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        $user = User::where($field, $loginInput)->first();
+
         if ($user && ! $user->is_active) {
             throw ValidationException::withMessages([
                 'email' => 'This user account is deactivated. Contact your administrator.',
             ]);
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if ($user && $user->company_id && $user->company && in_array($user->company->status, ['suspended', 'inactive'], true)) {
+            throw ValidationException::withMessages([
+                'email' => 'Your company workspace is inactive or suspended. Please contact platform support.',
+            ]);
+        }
+
+        if (! Auth::attempt([$field => $loginInput, 'password' => $credentials['password']], $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
@@ -59,6 +69,10 @@ class LoginController extends Controller
         $authUser->forceFill(['last_login_at' => now()])->save();
 
         AuditService::log('login', $authUser, null, null, "User {$authUser->email} logged in");
+
+        if ($authUser->isSuperAdmin() && ! $authUser->company_id) {
+            return redirect()->intended(route('super-admin.dashboard'));
+        }
 
         return redirect()->intended(route('dashboard'));
     }

@@ -7,6 +7,7 @@ use App\Models\ProductCategory;
 use App\Models\Unit;
 use App\Services\AuditService;
 use App\Services\SequenceService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -53,7 +54,7 @@ class ProductController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'product_code' => ['nullable', 'string', 'max:40', 'unique:products,product_code'],
+            'product_code' => ['nullable', 'string', 'max:40', Rule::unique('products', 'product_code')->where('company_id', TenantContext::id())],
             'product_name' => ['required', 'string', 'max:150'],
             'category_id' => ['nullable', 'exists:product_categories,id'],
             'unit_id' => ['required', 'exists:units,id'],
@@ -89,7 +90,7 @@ class ProductController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         $validated = $request->validate([
-            'product_code' => ['required', 'string', 'max:40', Rule::unique('products', 'product_code')->ignore($product->id)],
+            'product_code' => ['required', 'string', 'max:40', Rule::unique('products', 'product_code')->where('company_id', TenantContext::id())->ignore($product->id)],
             'product_name' => ['required', 'string', 'max:150'],
             'category_id' => ['nullable', 'exists:product_categories,id'],
             'unit_id' => ['required', 'exists:units,id'],
@@ -117,8 +118,8 @@ class ProductController extends Controller
     public function storeUnit(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:60', 'unique:units,name'],
-            'short_code' => ['required', 'string', 'max:20', 'unique:units,short_code'],
+            'name' => ['required', 'string', 'max:60'],
+            'short_code' => ['required', 'string', 'max:20', Rule::unique('units', 'short_code')->where('company_id', TenantContext::id())],
             'allows_decimal' => ['nullable', 'boolean'],
         ]);
 
@@ -135,7 +136,7 @@ class ProductController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:product_categories,name'],
+            'name' => ['required', 'string', 'max:100', Rule::unique('product_categories', 'name')->where('company_id', TenantContext::id())],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
 

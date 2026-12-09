@@ -5,11 +5,15 @@
     <li class="breadcrumb-item active">Reports</li>
 @endsection
 @section('page_actions')
-    @can('reports.export')
+    <button type="button" onclick="window.print()" class="btn btn-light border btn-sm"><i class="bi bi-printer me-1"></i> Print Report</button>
+    @if(!($subscriptionExpired ?? false) && auth()->user()->hasPermission('reports.export'))
         <a href="{{ route('reports.pdf', array_merge(request()->query(), ['stream' => 1])) }}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View PDF</a>
         <a href="{{ route('reports.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i> Export PDF</a>
         <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export Excel (.xlsx)</a>
-    @endcan
+    @elseif($subscriptionExpired ?? false)
+        <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#subscriptionUpgradeModal"><i class="bi bi-lock-fill me-1"></i> Export PDF</button>
+        <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#subscriptionUpgradeModal"><i class="bi bi-lock-fill me-1"></i> Export Excel (.xlsx)</button>
+    @endif
 @endsection
 
 @section('content')

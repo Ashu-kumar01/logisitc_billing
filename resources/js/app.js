@@ -2,6 +2,9 @@ import './bootstrap';
 import * as bootstrap from 'bootstrap';
 import Chart from 'chart.js/auto';
 
+Chart.defaults.font.family = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
+Chart.defaults.color = '#475569';
+
 window.bootstrap = bootstrap;
 window.Chart = Chart;
 
@@ -12,29 +15,44 @@ document.addEventListener('DOMContentLoaded', () => {
         toast.show();
     });
 
-    // Mobile sidebar toggle
+    // Mobile sidebar toggle (topbar button, bottom nav Menu button, close button & backdrop)
     const sidebar = document.getElementById('erpSidebar');
     const backdrop = document.getElementById('erpSidebarBackdrop');
     const toggleBtn = document.getElementById('erpSidebarToggle');
+    const closeBtn = document.getElementById('erpSidebarClose');
+    const mobileMenuBtn = document.getElementById('erpMobileMenuBtn');
 
-    if (toggleBtn && sidebar && backdrop) {
-        const toggle = () => {
-            sidebar.classList.toggle('show');
-            backdrop.classList.toggle('show');
+    if (sidebar && backdrop) {
+        const setOpen = (open) => {
+            sidebar.classList.toggle('show', open);
+            backdrop.classList.toggle('show', open);
+            document.body.style.overflow = open ? 'hidden' : '';
         };
-        toggleBtn.addEventListener('click', toggle);
-        backdrop.addEventListener('click', toggle);
+
+        if (toggleBtn) toggleBtn.addEventListener('click', () => setOpen(!sidebar.classList.contains('show')));
+        if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', () => setOpen(true));
+        if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
+        backdrop.addEventListener('click', () => setOpen(false));
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sidebar.classList.contains('show')) {
+                setOpen(false);
+            }
+        });
     }
 
-    // Loading state on submit buttons
+    // Loading state on submit buttons (respect prevented submits and native/wizard validation)
     document.querySelectorAll('form[data-loading]').forEach((form) => {
-        form.addEventListener('submit', () => {
-            const btn = form.querySelector('button[type="submit"]:not([data-no-loading])');
-            if (btn && !btn.disabled) {
-                btn.disabled = true;
-                btn.dataset.originalHtml = btn.innerHTML;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
-            }
+        form.addEventListener('submit', (e) => {
+            const btn = e.submitter || form.querySelector('button[type="submit"]:not([data-no-loading])');
+            setTimeout(() => {
+                if (e.defaultPrevented) return;
+                if (btn && !btn.hasAttribute('data-no-loading') && !btn.disabled) {
+                    btn.disabled = true;
+                    btn.dataset.originalHtml = btn.innerHTML;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
+                }
+            }, 0);
         });
     });
 

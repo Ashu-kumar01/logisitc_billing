@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\BookingDestination;
 use App\Models\BookingPayment;
 use App\Models\Dispatch;
 use App\Models\Product;
+use App\Models\SaasNotification;
 use App\Models\Vehicle;
 use App\Models\Vendor;
 use App\Services\ProfitLossService;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -22,14 +25,23 @@ class DashboardController extends Controller
         $today = now()->toDateString();
         $pl = $this->profitLossService->summary();
 
+        $monthlyRevenue = bcadd((string) Booking::where('is_draft', false)
+            ->where('status', '!=', 'cancelled')
+            ->whereMonth('booking_date', now()->month)
+            ->whereYear('booking_date', now()->year)
+            ->sum(DB::raw('subtotal_vendor_charges + extra_charges')), '0', 2);
+
         $kpis = [
-            'total_bookings' => Booking::where('status', '!=', 'cancelled')->count(),
-            'todays_bookings' => Booking::where('status', '!=', 'cancelled')->whereDate('booking_date', $today)->count(),
+            'total_bookings' => Booking::where('is_draft', false)->where('status', '!=', 'cancelled')->count(),
+            'todays_bookings' => Booking::where('is_draft', false)->where('status', '!=', 'cancelled')->whereDate('booking_date', $today)->count(),
+            'pending_bookings' => Booking::where('is_draft', false)->whereIn('status', ['booked', 'received', 'ready_for_dispatch'])->count(),
+            'confirmed_bookings' => Booking::where('is_draft', false)->whereIn('status', ['partially_dispatched', 'dispatched', 'in_transit', 'partially_delivered', 'delivered'])->count(),
+            'cancelled_bookings' => Booking::where('status', 'cancelled')->count(),
             'total_vendors' => Vendor::active()->count(),
             'total_products' => Product::active()->count(),
             'active_vehicles' => Vehicle::active()->count(),
-            'total_quantity' => (float) Booking::where('status', '!=', 'cancelled')->sum('total_quantity'),
-            'pending_dispatches' => Booking::whereIn('status', ['booked', 'received', 'ready_for_dispatch', 'partially_dispatched'])->count(),
+            'total_quantity' => (float) Booking::where('is_draft', false)->where('status', '!=', 'cancelled')->sum('total_quantity'),
+            'pending_dispatches' => Booking::where('is_draft', false)->whereIn('status', ['booked', 'received', 'ready_for_dispatch', 'partially_dispatched'])->count(),
             'in_transit_shipments' => Dispatch::whereIn('status', ['dispatched', 'in_transit'])->count(),
             'completed_deliveries' => Dispatch::where('status', 'delivered')->count(),
             'vendor_collections' => $pl['cash_collected'],
@@ -37,6 +49,7 @@ class DashboardController extends Controller
             'outstanding_vendors' => $pl['outstanding_receivable'],
             'outstanding_transporters' => $pl['outstanding_payable'],
             'total_revenue' => $pl['booked_revenue'],
+            'monthly_revenue' => $monthlyRevenue,
             'total_transport_cost' => $pl['transportation_cost'],
             'operational_expenses' => $pl['operational_expenses'],
             'gross_profit' => $pl['gross_profit'],
@@ -57,7 +70,8 @@ class DashboardController extends Controller
         ];
 
         // 1. Daily Bookings Chart (last 14 days)
-        $dailyRows = Booking::where('status', '!=', 'cancelled')
+        $dailyRows = Booking::where('is_draft', false)
+            ->where('status', '!=', 'cancelled')
             ->whereDate('booking_date', '>=', now()->subDays(13)->toDateString())
             ->select(DB::raw('DATE(booking_date) as day'), DB::raw('COUNT(*) as cnt'))
             ->groupBy('day')
@@ -74,7 +88,8 @@ class DashboardController extends Controller
         }
 
         // 2. Monthly Collection & Monthly Profit Chart (last 6 months)
-        $monthlyBookings = Booking::where('status', '!=', 'cancelled')
+        $monthlyBookings = Booking::where('is_draft', false)
+            ->where('status', '!=', 'cancelled')
             ->whereDate('booking_date', '>=', now()->subMonths(5)->startOfMonth()->toDateString())
             ->get()
             ->groupBy(fn ($b) => $b->booking_date->format('Y-m'));
@@ -119,6 +134,7 @@ class DashboardController extends Controller
             ->join('bookings', 'bookings.id', '=', 'booking_destinations.booking_id')
             ->join('cities as o', 'o.id', '=', 'bookings.pickup_city_id')
             ->join('cities as d', 'd.id', '=', 'booking_destinations.destination_city_id')
+            ->where('bookings.is_draft', false)
             ->where('bookings.status', '!=', 'cancelled')
             ->groupBy('o.name', 'd.name')
             ->select(
@@ -130,18 +146,33 @@ class DashboardController extends Controller
                 DB::raw('SUM(booking_destinations.vendor_charge_subtotal - booking_destinations.transporter_cost_subtotal) as profit')
             )
             ->orderByDesc('profit')
-            ->take(8)
+            ->take(6)
             ->get();
 
         $recentBookings = Booking::with(['vendor', 'pickupCity', 'destinations.destinationCity'])
             ->latest('id')->take(6)->get();
+
+        $upcomingBookings = Booking::with(['vendor', 'destinations.destinationCity'])
+            ->where('is_draft', false)
+            ->whereNotIn('status', ['delivered', 'cancelled'])
+            ->whereNotNull('expected_delivery_date')
+            ->orderBy('expected_delivery_date')
+            ->take(5)
+            ->get();
 
         $recentPayments = BookingPayment::with(['vendor', 'booking'])
             ->latest('payment_date')->latest('id')->take(6)->get();
 
         $pendingDeliveries = Dispatch::with(['booking.vendor', 'destination.destinationCity', 'transporter'])
             ->whereIn('status', ['dispatched', 'in_transit', 'partially_delivered'])
-            ->latest('dispatch_date')->take(6)->get();
+            ->latest('dispatch_date')->take(5)->get();
+
+        $recentActivities = AuditLog::with('user')->latest('created_at')->take(6)->get();
+
+        $companyId = TenantContext::id();
+        $notifications = $companyId
+            ? SaasNotification::where('company_id', $companyId)->latest('id')->take(8)->get()
+            : collect();
 
         return view('dashboard', [
             'kpis' => $kpis,
@@ -157,8 +188,11 @@ class DashboardController extends Controller
             ],
             'routeProfitability' => $routeProfitability,
             'recentBookings' => $recentBookings,
+            'upcomingBookings' => $upcomingBookings,
             'recentPayments' => $recentPayments,
             'pendingDeliveries' => $pendingDeliveries,
+            'recentActivities' => $recentActivities,
+            'notifications' => $notifications,
         ]);
     }
 }

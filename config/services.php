@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'razorpay' => [
+        'key' => env('RAZORPAY_KEY', ''),
+        'secret' => env('RAZORPAY_SECRET', 'test_rzp_secret_key'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', 'test_rzp_webhook_secret'),
+    ],
+
 ];

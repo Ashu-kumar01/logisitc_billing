@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="robots" content="noindex, nofollow">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') — {{ \App\Models\Setting::getValue('company_name', 'Logistics ERP') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -13,17 +15,41 @@
     <div id="erpSidebarBackdrop" class="erp-sidebar-backdrop"></div>
 
     <aside id="erpSidebar" class="erp-sidebar" aria-label="Primary Navigation">
-        <a href="{{ route('dashboard') }}" class="erp-sidebar-brand">
-            <div class="bg-primary rounded-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
-                <i class="bi bi-truck fs-5 text-white"></i>
-            </div>
-            <div class="lh-sm overflow-hidden">
-                <div class="fw-bold text-truncate" style="font-size:0.92rem;">{{ \App\Models\Setting::getValue('company_name', 'Logistics ERP') }}</div>
-                <div class="text-secondary" style="font-size:0.7rem;">Transport &amp; Freight ERP</div>
-            </div>
-        </a>
+        <div class="erp-sidebar-brand justify-content-between">
+            <a href="{{ route('dashboard') }}" class="d-flex align-items-center gap-2 text-white text-decoration-none overflow-hidden">
+                <div class="bg-primary rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width:36px;height:36px;">
+                    <i class="bi bi-truck fs-5 text-white"></i>
+                </div>
+                <div class="lh-sm overflow-hidden">
+                    <div class="fw-bold text-truncate" style="font-size:0.92rem;">{{ \App\Models\Setting::getValue('company_name', 'Logistics ERP') }}</div>
+                    <div class="text-secondary" style="font-size:0.7rem;">Transport &amp; Freight ERP</div>
+                </div>
+            </a>
+            <button id="erpSidebarClose" type="button" class="btn btn-sm btn-outline-secondary text-white border-0 d-lg-none" aria-label="Close Menu">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
 
         <nav class="erp-sidebar-nav">
+            @if(auth()->user()->isSuperAdmin() && !auth()->user()->company_id)
+                <div class="erp-nav-section">SaaS Platform Admin</div>
+                <a href="{{ route('super-admin.dashboard') }}" class="erp-nav-link {{ request()->routeIs('super-admin.dashboard') ? 'active' : '' }}">
+                    <i class="bi bi-grid-1x2-fill"></i><span>Super Admin Overview</span>
+                </a>
+                <a href="{{ route('super-admin.companies.index') }}" class="erp-nav-link {{ request()->routeIs('super-admin.companies.*') ? 'active' : '' }}">
+                    <i class="bi bi-building-check"></i><span>Companies &amp; Tenants</span>
+                </a>
+                <a href="{{ route('super-admin.plans.index') }}" class="erp-nav-link {{ request()->routeIs('super-admin.plans.*') ? 'active' : '' }}">
+                    <i class="bi bi-layers"></i><span>Plan Management</span>
+                </a>
+                <a href="{{ route('super-admin.offers.index') }}" class="erp-nav-link {{ request()->routeIs('super-admin.offers.*') ? 'active' : '' }}">
+                    <i class="bi bi-ticket-perforated"></i><span>Special Offers</span>
+                </a>
+                <a href="{{ route('super-admin.reports') }}" class="erp-nav-link {{ request()->routeIs('super-admin.reports') ? 'active' : '' }}">
+                    <i class="bi bi-bar-chart-line"></i><span>SaaS Revenue Reports</span>
+                </a>
+            @endif
+
             <div class="erp-nav-section">Overview</div>
             <a href="{{ route('dashboard') }}" class="erp-nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
                 <i class="bi bi-speedometer2"></i><span>Dashboard</span>
@@ -147,31 +173,84 @@
                 </a>
                 @endcan
             @endif
+
+            @if(auth()->user()->company_id && auth()->user()->hasPermission('subscription.manage'))
+                <div class="erp-nav-section">Subscription &amp; Cloud</div>
+                <a href="{{ route('subscription.plans') }}" class="erp-nav-link {{ request()->routeIs('subscription.plans', 'subscription.pay') ? 'active' : '' }}">
+                    <i class="bi bi-stars"></i><span>Plans &amp; Upgrade</span>
+                </a>
+                <a href="{{ route('subscription.billing') }}" class="erp-nav-link {{ request()->routeIs('subscription.billing') ? 'active' : '' }}">
+                    <i class="bi bi-credit-card"></i><span>Billing &amp; Backups</span>
+                </a>
+            @endif
         </nav>
     </aside>
 
     <div class="erp-main">
         <header class="erp-topbar">
-            <div class="d-flex align-items-center gap-3">
-                <button id="erpSidebarToggle" class="btn btn-sm btn-outline-secondary d-lg-none" type="button" aria-label="Toggle Menu">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <button id="erpSidebarToggle" class="btn btn-sm btn-outline-secondary d-lg-none flex-shrink-0" type="button" aria-label="Toggle Menu">
                     <i class="bi bi-list fs-5"></i>
                 </button>
-                <div>
+                <div class="min-w-0">
                     <nav aria-label="breadcrumb">
-                        <ol class="breadcrumb mb-0 small">
-                            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}" class="text-decoration-none">ERP</a></li>
+                        <ol class="breadcrumb mb-0 small flex-nowrap overflow-hidden">
+                            <li class="breadcrumb-item flex-shrink-0"><a href="{{ route('dashboard') }}" class="text-decoration-none">ERP</a></li>
                             @yield('breadcrumbs')
                         </ol>
                     </nav>
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                @if(isset($tenantCompany) && $tenantCompany)
+                    <a href="{{ route('subscription.plans') }}" class="btn btn-sm {{ ($subscriptionExpired ?? false) ? 'btn-danger' : ((($subscriptionDaysLeft ?? 99) <= 7) ? 'btn-warning text-dark' : 'btn-light border') }} d-none d-md-inline-flex align-items-center gap-1" title="Subscription Status">
+                        <i class="bi bi-{{ ($subscriptionExpired ?? false) ? 'exclamation-triangle-fill' : 'shield-check' }}"></i>
+                        <span>{{ ($subscriptionExpired ?? false) ? 'Expired · Renew' : ucfirst($tenantCompany->subscription_status) }}</span>
+                    </a>
+                @endif
+
                 @can('bookings.create')
-                    <a href="{{ route('bookings.create') }}" class="btn btn-primary btn-sm d-none sm-inline-flex align-items-center gap-1">
+                    <a href="{{ route('bookings.create') }}" class="btn btn-primary btn-sm d-none d-sm-inline-flex align-items-center gap-1">
                         <i class="bi bi-plus-lg"></i> <span>New Booking</span>
                     </a>
                 @endcan
+
+                @if(auth()->user()->company_id)
+                @php
+                    $topNotifs = \App\Models\SaasNotification::where('company_id', auth()->user()->company_id)->latest('id')->take(6)->get();
+                    $unreadCount = \App\Models\SaasNotification::where('company_id', auth()->user()->company_id)->where('is_read', false)->count();
+                @endphp
+                <div class="dropdown">
+                    <button class="btn btn-light btn-sm border position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+                        <i class="bi bi-bell"></i>
+                        @if($unreadCount > 0)
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:0.65rem;">{{ $unreadCount }}</span>
+                        @endif
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end shadow p-0" style="width:310px;max-width:90vw;">
+                        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-light">
+                            <span class="fw-bold small">Notification Center</span>
+                            @if($unreadCount > 0)
+                            <form method="POST" action="{{ route('notifications.read') }}">
+                                @csrf
+                                <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none small">Mark all read</button>
+                            </form>
+                            @endif
+                        </div>
+                        <div style="max-height:280px;overflow-y:auto;">
+                            @forelse($topNotifs as $nf)
+                                <a href="{{ $nf->action_url ?? route('dashboard') }}" class="dropdown-item py-2 px-3 border-bottom text-wrap {{ $nf->is_read ? 'opacity-75' : 'bg-primary-subtle bg-opacity-10' }}">
+                                    <div class="fw-semibold small">{{ $nf->title }}</div>
+                                    <div class="text-muted" style="font-size:0.75rem;">{{ $nf->message }}</div>
+                                </a>
+                            @empty
+                                <div class="p-3 small text-muted text-center">No notifications yet.</div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+                @endif
 
                 <div class="dropdown">
                     <button class="btn btn-light btn-sm border dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -205,10 +284,22 @@
         <main class="erp-content">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h1 class="h4 fw-bold mb-0">@yield('page_title', 'Dashboard')</h1>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2 page-header-actions">
                     @yield('page_actions')
                 </div>
             </div>
+
+            @if(!empty($subscriptionAlert))
+                <div class="alert alert-{{ $subscriptionAlert['level'] }} d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm border-0 mb-3" role="alert">
+                    <div>
+                        <i class="bi bi-{{ $subscriptionAlert['is_expired'] ? 'lock-fill' : 'clock-history' }} me-2"></i>
+                        <strong>{{ $subscriptionAlert['message'] }}</strong>
+                    </div>
+                    <a href="{{ route('subscription.plans') }}" class="btn btn-sm btn-{{ $subscriptionAlert['level'] === 'danger' ? 'danger' : 'dark' }} fw-semibold">
+                        <i class="bi bi-lightning-charge-fill me-1"></i> Renew / Upgrade Plan
+                    </a>
+                </div>
+            @endif
 
             @if(session('success'))
                 <x-erp.alert type="success" :message="session('success')" />
@@ -273,6 +364,96 @@
     </div>
 </div>
 
+<!-- Mobile Bottom Navigation Bar -->
+<nav class="erp-mobile-bottom-nav d-lg-none" aria-label="Mobile Quick Navigation">
+    @if(auth()->user()->isSuperAdmin() && !auth()->user()->company_id)
+        <a href="{{ route('super-admin.dashboard') }}" class="erp-mobile-nav-item {{ request()->routeIs('super-admin.dashboard') ? 'active' : '' }}">
+            <i class="bi bi-grid-1x2-fill"></i><span>Platform</span>
+        </a>
+        <a href="{{ route('super-admin.companies.index') }}" class="erp-mobile-nav-item {{ request()->routeIs('super-admin.companies.*') ? 'active' : '' }}">
+            <i class="bi bi-building-check"></i><span>Companies</span>
+        </a>
+        <a href="{{ route('super-admin.companies.create') }}" class="erp-mobile-nav-item erp-mobile-nav-cta">
+            <i class="bi bi-plus-lg"></i><span>New</span>
+        </a>
+        <a href="{{ route('super-admin.offers.index') }}" class="erp-mobile-nav-item {{ request()->routeIs('super-admin.offers.*') ? 'active' : '' }}">
+            <i class="bi bi-ticket-perforated"></i><span>Offers</span>
+        </a>
+    @else
+        <a href="{{ route('dashboard') }}" class="erp-mobile-nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
+            <i class="bi bi-speedometer2"></i><span>Home</span>
+        </a>
+        @can('bookings.view')
+        <a href="{{ route('bookings.index') }}" class="erp-mobile-nav-item {{ request()->routeIs('bookings.index', 'bookings.show', 'bookings.edit') ? 'active' : '' }}">
+            <i class="bi bi-box-seam"></i><span>Bookings</span>
+        </a>
+        @else
+        <a href="{{ route('dashboard') }}" class="erp-mobile-nav-item">
+            <i class="bi bi-grid"></i><span>ERP</span>
+        </a>
+        @endcan
+        @can('bookings.create')
+        <a href="{{ route('bookings.create') }}" class="erp-mobile-nav-item erp-mobile-nav-cta">
+            <i class="bi bi-plus-lg"></i><span>Book</span>
+        </a>
+        @else
+        <a href="{{ route('reports.index') }}" class="erp-mobile-nav-item">
+            <i class="bi bi-file-earmark-bar-graph"></i><span>Reports</span>
+        </a>
+        @endcan
+        @can('dispatches.view')
+        <a href="{{ route('dispatches.index') }}" class="erp-mobile-nav-item {{ request()->routeIs('dispatches.*') ? 'active' : '' }}">
+            <i class="bi bi-send"></i><span>Dispatch</span>
+        </a>
+        @elsecan('payments.view')
+        <a href="{{ route('payments.index') }}" class="erp-mobile-nav-item {{ request()->routeIs('payments.*') ? 'active' : '' }}">
+            <i class="bi bi-cash-coin"></i><span>Payments</span>
+        </a>
+        @else
+        <a href="{{ route('dashboard') }}" class="erp-mobile-nav-item">
+            <i class="bi bi-graph-up"></i><span>Overview</span>
+        </a>
+        @endcan
+    @endif
+    <button id="erpMobileMenuBtn" type="button" class="erp-mobile-nav-item" aria-label="Open Full Menu">
+        <i class="bi bi-list"></i><span>Menu</span>
+    </button>
+</nav>
+
+<!-- Subscription Restricted / Upgrade Modal -->
+<div class="modal fade" id="subscriptionUpgradeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-warning-subtle">
+                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-lock-fill text-danger me-2"></i>Subscription Renewal Required</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2" id="subscriptionModalMessage">
+                    {{ session('subscription_restricted') ?? 'Your company subscription plan has expired. Essential daily operations (creating bookings, viewing & printing reports) remain available, while Data Export, Excel Export, CSV Export, and Cloud Backups require an active subscription.' }}
+                </p>
+                <div class="p-3 bg-light rounded-3 small text-muted">
+                    Renewing takes less than 60 seconds and immediately restores all Excel/PDF export and backup permissions for your entire team.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Continue Essential Work</button>
+                <a href="{{ route('subscription.plans') }}" class="btn btn-primary fw-semibold"><i class="bi bi-stars me-1"></i> View Plans &amp; Renew</a>
+            </div>
+        </div>
+    </div>
+</div>
+
 @stack('scripts')
+@if(session('subscription_restricted'))
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const el = document.getElementById('subscriptionUpgradeModal');
+    if (el && window.bootstrap) {
+        new window.bootstrap.Modal(el).show();
+    }
+});
+</script>
+@endif
 </body>
 </html>

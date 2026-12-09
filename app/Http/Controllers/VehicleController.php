@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Transporter;
 use App\Models\Vehicle;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class VehicleController extends Controller
     {
         $validated = $request->validate([
             'transporter_id' => ['required', 'exists:transporters,id'],
-            'vehicle_number' => ['required', 'string', 'max:40', 'unique:vehicles,vehicle_number'],
+            'vehicle_number' => ['required', 'string', 'max:40', Rule::unique('vehicles', 'vehicle_number')->where('company_id', TenantContext::id())],
             'vehicle_type' => ['required', 'string', 'max:80'],
             'vehicle_capacity' => ['nullable', 'string', 'max:60'],
             'driver_name' => ['nullable', 'string', 'max:120'],
@@ -82,7 +83,7 @@ class VehicleController extends Controller
     {
         $validated = $request->validate([
             'transporter_id' => ['required', 'exists:transporters,id'],
-            'vehicle_number' => ['required', 'string', 'max:40', Rule::unique('vehicles', 'vehicle_number')->ignore($vehicle->id)],
+            'vehicle_number' => ['required', 'string', 'max:40', Rule::unique('vehicles', 'vehicle_number')->where('company_id', TenantContext::id())->ignore($vehicle->id)],
             'vehicle_type' => ['required', 'string', 'max:80'],
             'vehicle_capacity' => ['nullable', 'string', 'max:60'],
             'driver_name' => ['nullable', 'string', 'max:120'],

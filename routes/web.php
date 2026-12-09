@@ -13,10 +13,15 @@ use App\Http\Controllers\LocationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfitLossController;
+use App\Http\Controllers\Public\SubscriptionPublicController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SuperAdmin\CompanyController as SuperAdminCompanyController;
+use App\Http\Controllers\SuperAdmin\PlanOfferController;
+use App\Http\Controllers\SuperAdmin\SuperAdminDashboardController;
 use App\Http\Controllers\TransporterController;
 use App\Http\Controllers\TransporterExpenseController;
 use App\Http\Controllers\TransporterRateController;
@@ -25,6 +30,18 @@ use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\VendorRateController;
 use Illuminate\Support\Facades\Route;
+
+// Public SEO Landing, Pricing, Features, Company Signup & Sitemap
+Route::get('/plans', [SubscriptionPublicController::class, 'plans'])->name('public.plans');
+Route::get('/pricing', [SubscriptionPublicController::class, 'plans'])->name('public.pricing');
+Route::get('/features', [SubscriptionPublicController::class, 'features'])->name('public.features');
+Route::get('/signup', [SubscriptionPublicController::class, 'showSignup'])->name('public.signup');
+Route::post('/signup', [SubscriptionPublicController::class, 'registerCompany'])->name('public.signup.submit');
+Route::get('/sitemap.xml', [SubscriptionPublicController::class, 'sitemap'])->name('public.sitemap');
+Route::get('/robots.txt', [SubscriptionPublicController::class, 'robots'])->name('public.robots');
+
+// Payment Gateway Webhook (CSRF-exempt in bootstrap/app.php, HMAC-SHA256 verified)
+Route::post('/webhooks/razorpay', [SubscriptionController::class, 'webhook'])->name('webhooks.razorpay');
 
 // Public Guest Routes
 Route::middleware('guest')->group(function () {
@@ -39,8 +56,8 @@ Route::middleware('guest')->group(function () {
 // Public Tokenized Shareable Receipt Link (for WhatsApp sharing)
 Route::get('/share/receipt/{token}', [ReceiptController::class, 'share'])->name('receipts.share');
 
-// Authenticated ERP Routes
-Route::middleware(['auth', 'active.user'])->group(function () {
+// Authenticated ERP Routes (Multi-Tenant Isolated)
+Route::middleware(['auth', 'active.user', 'tenant'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
@@ -138,6 +155,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/bookings/{booking}', [BookingController::class, 'show'])->name('bookings.show');
         Route::get('/bookings/{booking}/edit', [BookingController::class, 'edit'])->middleware('permission:bookings.edit')->name('bookings.edit');
         Route::put('/bookings/{booking}', [BookingController::class, 'update'])->middleware('permission:bookings.edit')->name('bookings.update');
+        Route::post('/bookings/{booking}/confirm-draft', [BookingController::class, 'confirmDraft'])->middleware('permission:bookings.create')->name('bookings.confirm-draft');
         Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel'])->middleware('permission:bookings.cancel')->name('bookings.cancel');
         Route::post('/bookings/{booking}/invoice', [ReceiptController::class, 'generateTaxInvoice'])->middleware('permission:payments.manage')->name('bookings.generate-invoice');
 
@@ -192,12 +210,59 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/ledgers/transporters', [LedgerController::class, 'transporters'])->name('ledgers.transporters');
     });
 
-    // Profit & Loss & Reports
+    // Profit & Loss & Reports (Viewing & Printing always available; Data/Excel/PDF Export gated by active subscription)
     Route::middleware('permission:reports.view')->group(function () {
         Route::get('/profit-loss', [ProfitLossController::class, 'index'])->name('profit-loss.index');
         Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-        Route::get('/reports/pdf', [ReportController::class, 'exportPdf'])->middleware('permission:reports.export')->name('reports.pdf');
-        Route::get('/reports/excel', [ReportController::class, 'exportExcel'])->middleware('permission:reports.export')->name('reports.excel');
+        Route::get('/reports/pdf', [ReportController::class, 'exportPdf'])
+            ->middleware(['subscription.premium:Report PDF Export', 'permission:reports.export'])
+            ->name('reports.pdf');
+        Route::get('/reports/excel', [ReportController::class, 'exportExcel'])
+            ->middleware(['subscription.premium:Excel / Data Export', 'permission:reports.export'])
+            ->name('reports.excel');
+    });
+
+    // Tenant Subscription, Checkout, Notifications & Cloud Backups
+    Route::post('/notifications/read', [SubscriptionController::class, 'markNotificationsRead'])->name('notifications.read');
+    Route::get('/subscription/plans', [SubscriptionController::class, 'plans'])->name('subscription.plans');
+    Route::post('/subscription/preview-coupon', [SubscriptionController::class, 'previewCoupon'])->name('subscription.preview-coupon');
+    Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('permission:subscription.manage')->name('subscription.checkout');
+    Route::get('/subscription/pay/{payment}', [SubscriptionController::class, 'showPayment'])->middleware('permission:subscription.manage')->name('subscription.pay');
+    Route::post('/subscription/verify/{payment}', [SubscriptionController::class, 'verifyPayment'])->middleware('permission:subscription.manage')->name('subscription.verify');
+    Route::post('/subscription/fail/{payment}', [SubscriptionController::class, 'markFailed'])->middleware('permission:subscription.manage')->name('subscription.fail');
+    Route::get('/subscription/billing', [SubscriptionController::class, 'billing'])->middleware('permission:subscription.manage')->name('subscription.billing');
+    Route::get('/subscription/invoice/{payment}/pdf', [SubscriptionController::class, 'invoicePdf'])->middleware('permission:subscription.manage')->name('subscription.invoice.pdf');
+
+    Route::post('/company/backup', [SubscriptionController::class, 'createBackup'])
+        ->middleware(['subscription.premium:Cloud Backup Export', 'permission:backup.manage'])
+        ->name('company.backup.create');
+    Route::get('/company/backup/{backup}', [SubscriptionController::class, 'downloadBackup'])
+        ->middleware(['subscription.premium:Cloud Backup Download', 'permission:backup.manage'])
+        ->name('company.backup.download');
+
+    // Super Admin Platform Management (Strictly Super Admin only)
+    Route::prefix('super-admin')->name('super-admin.')->middleware('permission:platform.super_admin')->group(function () {
+        Route::get('/', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/reports', [SuperAdminDashboardController::class, 'reports'])->name('reports');
+
+        Route::get('/companies', [SuperAdminCompanyController::class, 'index'])->name('companies.index');
+        Route::get('/companies/create', [SuperAdminCompanyController::class, 'create'])->name('companies.create');
+        Route::post('/companies', [SuperAdminCompanyController::class, 'store'])->name('companies.store');
+        Route::get('/companies/{company}', [SuperAdminCompanyController::class, 'show'])->name('companies.show');
+        Route::get('/companies/{company}/edit', [SuperAdminCompanyController::class, 'edit'])->name('companies.edit');
+        Route::put('/companies/{company}', [SuperAdminCompanyController::class, 'update'])->name('companies.update');
+        Route::patch('/companies/{company}/toggle-status', [SuperAdminCompanyController::class, 'toggleStatus'])->name('companies.toggle-status');
+        Route::post('/companies/{company}/upgrade', [SuperAdminCompanyController::class, 'upgradePlan'])->name('companies.upgrade');
+        Route::post('/companies/{company}/backup', [SuperAdminCompanyController::class, 'createBackup'])->name('companies.backup');
+        Route::get('/companies/{company}/backup/{backup}', [SuperAdminCompanyController::class, 'downloadBackup'])->name('companies.backup.download');
+
+        Route::get('/plans', [PlanOfferController::class, 'plans'])->name('plans.index');
+        Route::put('/plans/{plan}', [PlanOfferController::class, 'updatePlan'])->name('plans.update');
+
+        Route::get('/offers', [PlanOfferController::class, 'offers'])->name('offers.index');
+        Route::post('/offers', [PlanOfferController::class, 'storeOffer'])->name('offers.store');
+        Route::patch('/offers/{offer}/toggle', [PlanOfferController::class, 'toggleOffer'])->name('offers.toggle');
+        Route::delete('/offers/{offer}', [PlanOfferController::class, 'destroyOffer'])->name('offers.destroy');
     });
 
     // Administration: Users, Roles, Settings, Audit Logs

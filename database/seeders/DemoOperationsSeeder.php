@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Booking;
 use App\Models\City;
+use App\Models\Company;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Product;
@@ -17,13 +18,21 @@ use App\Services\DispatchService;
 use App\Services\PaymentService;
 use App\Services\SequenceService;
 use App\Services\TransporterPaymentService;
+use App\Support\TenantContext;
 use Illuminate\Database\Seeder;
 
 class DemoOperationsSeeder extends Seeder
 {
     public function run(): void
     {
+        $company = Company::where('company_code', 'CMP-0001')->first();
+        if ($company) {
+            TenantContext::setCompanyId($company->id);
+        }
+
         if (Booking::count() >= 20) {
+            TenantContext::reset();
+
             return;
         }
 
@@ -221,5 +230,7 @@ class DemoOperationsSeeder extends Seeder
                 $booking->increment('allocated_expenses', (float) $expAmt);
             }
         }
+
+        TenantContext::reset();
     }
 }

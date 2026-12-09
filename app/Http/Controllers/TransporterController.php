@@ -6,6 +6,7 @@ use App\Models\City;
 use App\Models\Transporter;
 use App\Services\AuditService;
 use App\Services\SequenceService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,7 +47,7 @@ class TransporterController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'transporter_code' => ['nullable', 'string', 'max:30', 'unique:transporters,transporter_code'],
+            'transporter_code' => ['nullable', 'string', 'max:30', Rule::unique('transporters', 'transporter_code')->where('company_id', TenantContext::id())],
             'transporter_name' => ['required', 'string', 'max:150'],
             'company_name' => ['nullable', 'string', 'max:150'],
             'mobile' => ['required', 'string', 'max:25'],
@@ -91,7 +92,7 @@ class TransporterController extends Controller
     public function update(Request $request, Transporter $transporter): RedirectResponse
     {
         $validated = $request->validate([
-            'transporter_code' => ['required', 'string', 'max:30', Rule::unique('transporters', 'transporter_code')->ignore($transporter->id)],
+            'transporter_code' => ['required', 'string', 'max:30', Rule::unique('transporters', 'transporter_code')->where('company_id', TenantContext::id())->ignore($transporter->id)],
             'transporter_name' => ['required', 'string', 'max:150'],
             'company_name' => ['nullable', 'string', 'max:150'],
             'mobile' => ['required', 'string', 'max:25'],

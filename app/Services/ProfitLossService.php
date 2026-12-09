@@ -16,7 +16,7 @@ class ProfitLossService
      */
     public function summary(?string $fromDate = null, ?string $toDate = null, ?int $vendorId = null): array
     {
-        $bookingsQuery = Booking::query()->where('status', '!=', 'cancelled');
+        $bookingsQuery = Booking::query()->where('is_draft', false)->where('status', '!=', 'cancelled');
         $expensesQuery = Expense::query();
         $collectionsQuery = BookingPayment::query()->where('status', 'completed')->whereIn('transaction_type', ['collection', 'advance']);
         $refundsQuery = BookingPayment::query()->where('status', 'completed')->where('transaction_type', 'refund');
@@ -62,7 +62,7 @@ class ProfitLossService
         $netCashCollected = bcsub($cashCollected, $cashRefunded, 2);
         $transporterPaid = bcadd((string) $transporterPaymentsQuery->sum('amount'), '0', 2);
 
-        $outstandingReceivable = bcadd((string) Booking::where('status', '!=', 'cancelled')->sum('balance_amount'), '0', 2);
+        $outstandingReceivable = bcadd((string) Booking::where('is_draft', false)->where('status', '!=', 'cancelled')->sum('balance_amount'), '0', 2);
         $outstandingPayable = bcadd((string) TransporterExpense::where('status', '!=', 'cancelled')->sum('balance_amount'), '0', 2);
 
         return [
@@ -82,6 +82,7 @@ class ProfitLossService
     public function bookingBreakdown(?string $fromDate = null, ?string $toDate = null, ?int $vendorId = null): Collection
     {
         $query = Booking::with(['vendor', 'pickupCity', 'destinations.destinationCity'])
+            ->where('is_draft', false)
             ->where('status', '!=', 'cancelled')
             ->orderByDesc('booking_date')
             ->orderByDesc('id');

@@ -29,6 +29,14 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($data, $user) {
+            $vendor = \App\Models\Vendor::findOrFail($data['vendor_id']);
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $vendor->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
+
+            try {
             $amount = bcadd((string) $data['amount'], '0', 2);
             if (bccomp($amount, '0.00', 2) <= 0) {
                 throw ValidationException::withMessages([
@@ -76,6 +84,7 @@ class PaymentService
             $receiptNumber = SequenceService::next('booking_payments', 'receipt_number', $prefix, 4);
 
             $payment = BookingPayment::create([
+                'company_id' => $companyId,
                 'receipt_number' => $receiptNumber,
                 'vendor_id' => $data['vendor_id'],
                 'booking_id' => $booking?->id,
@@ -131,6 +140,7 @@ class PaymentService
             );
 
             Receipt::create([
+                'company_id' => $companyId,
                 'receipt_number' => $payment->receipt_number,
                 'receipt_type' => 'payment_receipt',
                 'booking_id' => $booking?->id,
@@ -156,6 +166,9 @@ class PaymentService
             );
 
             return $payment->fresh(['vendor', 'booking', 'receipt']);
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
         });
     }
 }

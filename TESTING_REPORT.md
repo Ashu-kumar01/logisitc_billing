@@ -16,9 +16,10 @@
 |---|---|---|
 | Composer Manifest Validation | `composer validate --no-check-publish` | Passed (`./composer.json is valid`) |
 | PHP Syntax Lint | `php -l` across `app/`, `database/`, `routes/`, `tests/` | Passed (`PHP syntax OK`) |
-| MySQL Fresh Migration & Seeding | `php artisan migrate:fresh --seed --ansi` | Passed (all 8 migrations & 3 seeders) |
-| Frontend Asset Build | `npm.cmd run build` | Passed (`124 modules transformed` in 2.69s) |
-| Automated Test Suite | `php artisan test --ansi` | **16 passed (168 assertions)** in 9.86s |
+| MySQL Fresh Migration & Seeding | `php artisan migrate:fresh --seed --ansi` | Passed (all 10 migrations & 4 seeders; 6 plans, 1 company, 7 users, 20 bookings) |
+| Blade Template Compilation | `php artisan view:cache && php artisan view:clear` | Passed (all `.blade.php` templates compiled cleanly) |
+| Frontend Asset Build | `npm.cmd run build` | Passed (`124 modules transformed` in 2.33s) |
+| Automated Test Suite | `php artisan test --ansi` | **25 passed (385 assertions)** in 28.49s |
 
 ---
 
@@ -54,7 +55,18 @@
    - Booking cancellation ledger reversal
    - Receipt PDF (`application/pdf`), Report PDF, and Excel (`.xlsx`) downloads
 7. **`Tests\Feature\SmokeAndRoutesTest`**
-   - All 37 primary ERP GET routes, detail pages, Dispatch Challan PDF, WhatsApp shareable receipt route, `/api/rates/calculate` JSON endpoint, and all 13 filtered report types verified (`200 OK`)
+   - All core ERP GET routes, detail pages, Dispatch Challan PDF, WhatsApp shareable receipt route, `/api/rates/calculate` JSON endpoint, and all 13 filtered report types verified (`200 OK`)
+8. **`Tests\Feature\SaasSubscriptionAndMultiTenancyTest`**
+   - Public SEO routes (`/plans`, `/pricing`, `/features`, `/signup`), JSON-LD schema, `/sitemap.xml`, `/robots.txt`, and `noindex, nofollow` on `/login`
+   - Self-service company registration (`CMP-0002`, 14-day trial) and strict cross-tenant isolation (`Vendor B` hidden from Company A listing and `404` on direct access)
+   - Company Admin staff creation (`STF-xxxx`, `username`), login via `username`, and custom module permissions (`bookings.*` allowed, `expenses`/`users` blocked `403`)
+   - 3-day expiry countdown & `saas_notifications` deduplication; graceful expiry allowing login/dashboard/draft bookings/draft confirmation/report viewing while blocking `/reports/excel`, `/reports/pdf`, JSON (`402`), and backups (`subscription_restricted`)
+   - Razorpay checkout with `LAUNCH20` coupon, invalid HMAC rejection, payment failure handling, webhook `payment.captured` HMAC verification, invoice PDF generation, and automatic permission restoration
+   - Super Admin access guard (`403` for non-superadmin), company registration, isolated company backup download, offer create/toggle, and company suspension blocking workspace access (`redirect('/login')`)
+9. **`Tests\Feature\FullApplicationEndToEndTest`**
+   - Every detail, edit, PDF, API, and Super Admin GET route verified (`200 OK`)
+   - Newly registered company with **zero records** verified across all 41 ERP, Finance, Report, Export, and SaaS pages (`200 OK`)
+   - Inline Category/Unit/City creation, coupon preview JSON endpoint, notification read, GST Tax Invoice generation, booking & dispatch status updates, expense CRUD, and Super Admin company upgrade / plan update verified end-to-end
 
 ---
 

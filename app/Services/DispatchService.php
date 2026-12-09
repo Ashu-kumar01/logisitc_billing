@@ -23,7 +23,13 @@ class DispatchService
 
         return DB::transaction(function () use ($data, $user) {
             $booking = Booking::where('id', $data['booking_id'])->lockForUpdate()->firstOrFail();
+            $companyId = \App\Support\TenantContext::id() ?? $user?->company_id ?? $booking->company_id;
+            $prevTenant = \App\Support\TenantContext::id();
+            if ($companyId && $prevTenant === null) {
+                \App\Support\TenantContext::setCompanyId($companyId);
+            }
 
+            try {
             if ($booking->status === 'cancelled') {
                 throw ValidationException::withMessages([
                     'booking_id' => 'Cannot dispatch a cancelled booking.',
@@ -38,6 +44,7 @@ class DispatchService
             $dispatchNumber = SequenceService::next('dispatches', 'dispatch_number', 'DSP-', 4);
 
             $dispatch = Dispatch::create([
+                'company_id' => $companyId,
                 'dispatch_number' => $dispatchNumber,
                 'booking_id' => $booking->id,
                 'booking_destination_id' => $destination->id,
@@ -118,6 +125,7 @@ class DispatchService
             $totalLiability = bcadd($actualTransportCost, bcadd($loading, bcadd($unloading, $additional, 2), 2), 2);
 
             $expense = TransporterExpense::create([
+                'company_id' => $companyId,
                 'transporter_id' => $dispatch->transporter_id,
                 'dispatch_id' => $dispatch->id,
                 'transport_amount' => $actualTransportCost,
@@ -159,6 +167,9 @@ class DispatchService
             );
 
             return $dispatch->fresh(['booking', 'destination.destinationCity', 'transporter', 'vehicle', 'items.bookingItem.product', 'transporterExpense']);
+            } finally {
+                \App\Support\TenantContext::setCompanyId($prevTenant);
+            }
         });
     }
 
